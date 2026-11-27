@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo check --no-default-features --features native-tls
+  swiftide:
+    # The tests, the README's code with them, on the first Swiftide 0.32 and 0.33 the crate takes, each with the one
+    # swiftide-core. Swiftide 0.32.1's OpenAI client takes the async-openai of its day.
+    strategy:
+      matrix:
+        version: ["0.32.1", "0.33.0"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo update -p swiftide --precise ${{ matrix.version }}
+      - run: cargo update -p swiftide-core@0.34.0 --precise ${{ matrix.version }}
+      - if: matrix.version == '0.32.1'
+        run: cargo update -p async-openai@0.41.3 --precise 0.30.1
+      - run: test "$(grep -c 'name = "swiftide-core"' Cargo.lock)" = 1
+      - run: cargo test
+  msrv:
+    # Rust 1.88, on Swiftide 0.32.1: Swiftide 0.33 and 0.34 take 1.97 themselves.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88
+      - run: cargo update -p swiftide --precise 0.32.1
+      - run: cargo update -p swiftide-core@0.34.0 --precise 0.32.1
+      - run: cargo update -p async-openai@0.41.3 --precise 0.30.1
+      - run: cargo check --lib --tests
